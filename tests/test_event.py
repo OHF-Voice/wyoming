@@ -296,9 +296,7 @@ async def test_async_read_event_stream_closed(missing: str) -> None:
     assert (await async_read_event(reader)) is None
 
 
-@pytest.mark.parametrize(
-    "field", ["data_length", "payload_length"]
-)
+@pytest.mark.parametrize("field", ["data_length", "payload_length"])
 def test_read_event_bad_length_type(field: str) -> None:
     """Test synchronous event reading with a non-integer length header."""
     # A malformed peer can send a header whose data_length/payload_length is not
@@ -311,9 +309,7 @@ def test_read_event_bad_length_type(field: str) -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "field", ["data_length", "payload_length"]
-)
+@pytest.mark.parametrize("field", ["data_length", "payload_length"])
 async def test_async_read_event_bad_length_type(field: str) -> None:
     """Test asynchronous event reading with a non-integer length header."""
     header = {"type": "test-event", "version": wyoming_version, field: "5"}
