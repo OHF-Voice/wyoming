@@ -8,9 +8,14 @@
 - `AudioChunkConverter` averages channels when converting to mono
     - Stereo was summed, doubling the level and clipping loud samples
     - More than two channels were read as stereo pairs, stretching the audio
+- `AudioChunkConverter` treats 8-bit audio as unsigned when mixing channels and resampling
+    - Samples were read as signed, so mixing and resampling near silence (128) wrapped around into loud spikes
+    - Applies when the output stays 8-bit and when converting to or from 8-bit
 - `pyaudioop.ratecv` rounds like `audioop.ratecv` (Python 3.13+)
 - `wav_to_chunks` sends the `timestamp` argument on `audio-start`, and chunk timestamps no longer drift from rounding
 - `async_read_event` returns `None` when the stream closes mid-event, like `read_event`
+- `read_event` and `async_read_event` return `None` when `data_length` or `payload_length` is not an integer
+    - Previously a `TypeError` escaped and ended the connection's handler task
 - `AsyncEventHandler` treats a lost connection during writes as a disconnect instead of an unhandled task exception
 - `WakeProcessAsyncClient` returns `None` when the wake program exits
     - Previously every read after exit returned a detection with no name at once
