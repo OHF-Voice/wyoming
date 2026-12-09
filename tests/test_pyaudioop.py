@@ -33,7 +33,7 @@ INVALID_DATA = [
 
 def test_bias() -> None:
     """Test adding a bias to samples."""
-    for w in 1, 2, 4:
+    for w in 1, 2, 3, 4:
         for bias in 0, 1, -1, 127, -128, 0x7FFFFFFF, -0x80000000:
             assert pyaudioop.bias(b"", w, bias) == b""
 
@@ -44,6 +44,9 @@ def test_bias() -> None:
 
     assert pyaudioop.bias(datas[2], 2, 1) == packs[2](
         1, 0x1235, 0x4568, -0x4566, -0x8000, -0x7FFF, 0
+    )
+    assert pyaudioop.bias(datas[3], 3, 1) == packs[3](
+        1, 0x123457, 0x45678A, -0x456788, -0x800000, -0x7FFFFF, 0
     )
     assert pyaudioop.bias(datas[4], 4, 1) == packs[4](
         1, 0x12345679, 0x456789AC, -0x456789AA, -0x80000000, -0x7FFFFFFF, 0
@@ -56,7 +59,7 @@ def test_bias() -> None:
 
 def test_lin2lin() -> None:
     """Test sample width conversions."""
-    for w in 1, 2, 4:
+    for w in 1, 2, 3, 4:
         assert pyaudioop.lin2lin(datas[w], w, w) == datas[w]
         assert pyaudioop.lin2lin(bytearray(datas[w]), w, w) == datas[w]
         assert pyaudioop.lin2lin(memoryview(datas[w]), w, w) == datas[w]
@@ -64,16 +67,32 @@ def test_lin2lin() -> None:
     assert pyaudioop.lin2lin(datas[1], 1, 2) == packs[2](
         0, 0x1200, 0x4500, -0x4500, 0x7F00, -0x8000, -0x100
     )
+    assert pyaudioop.lin2lin(datas[1], 1, 3) == packs[3](
+        0, 0x120000, 0x450000, -0x450000, 0x7F0000, -0x800000, -0x10000
+    )
     assert pyaudioop.lin2lin(datas[1], 1, 4) == packs[4](
         0, 0x12000000, 0x45000000, -0x45000000, 0x7F000000, -0x80000000, -0x1000000
     )
     assert pyaudioop.lin2lin(datas[2], 2, 1) == b"\x00\x12\x45\xba\x7f\x80\xff"
+    assert pyaudioop.lin2lin(datas[2], 2, 3) == packs[3](
+        0, 0x123400, 0x456700, -0x456700, 0x7FFF00, -0x800000, -0x100
+    )
     assert pyaudioop.lin2lin(datas[2], 2, 4) == packs[4](
         0, 0x12340000, 0x45670000, -0x45670000, 0x7FFF0000, -0x80000000, -0x10000
+    )
+    assert pyaudioop.lin2lin(datas[3], 3, 1) == b"\x00\x12\x45\xba\x7f\x80\xff"
+    assert pyaudioop.lin2lin(datas[3], 3, 2) == packs[2](
+        0, 0x1234, 0x4567, -0x4568, 0x7FFF, -0x8000, -1
+    )
+    assert pyaudioop.lin2lin(datas[3], 3, 4) == packs[4](
+        0, 0x12345600, 0x45678900, -0x45678900, 0x7FFFFF00, -0x80000000, -0x100
     )
     assert pyaudioop.lin2lin(datas[4], 4, 1) == b"\x00\x12\x45\xba\x7f\x80\xff"
     assert pyaudioop.lin2lin(datas[4], 4, 2) == packs[2](
         0, 0x1234, 0x4567, -0x4568, 0x7FFF, -0x8000, -1
+    )
+    assert pyaudioop.lin2lin(datas[4], 4, 3) == packs[3](
+        0, 0x123456, 0x456789, -0x45678A, 0x7FFFFF, -0x800000, -1
     )
 
 
@@ -104,7 +123,7 @@ def test_lin2lin_big_endian() -> None:
 
 def test_tomono() -> None:
     """Test mono channel conversion."""
-    for w in 1, 2, 4:
+    for w in 1, 2, 3, 4:
         data1 = datas[w]
         data2 = bytearray(2 * len(data1))
         for k in range(w):
@@ -120,7 +139,7 @@ def test_tomono() -> None:
 
 def test_tostereo() -> None:
     """Test stereo channel conversion."""
-    for w in 1, 2, 4:
+    for w in 1, 2, 3, 4:
         data1 = datas[w]
         data2 = bytearray(2 * len(data1))
         for k in range(w):
@@ -136,7 +155,7 @@ def test_tostereo() -> None:
 
 def test_ratecv() -> None:
     """Test sample rate conversion."""
-    for w in 1, 2, 4:
+    for w in 1, 2, 3, 4:
         assert pyaudioop.ratecv(b"", w, 1, 8000, 8000, None) == (b"", (-1, ((0, 0),)))
         assert pyaudioop.ratecv(bytearray(), w, 1, 8000, 8000, None) == (
             b"",
@@ -159,7 +178,7 @@ def test_ratecv() -> None:
     d2, state = pyaudioop.ratecv(b"\x00\x01\x02", 1, 1, 8000, 16000, state)
     assert d1 + d2 == b"\000\000\001\001\002\001\000\000\001\001\002"
 
-    for w in 1, 2, 4:
+    for w in 1, 2, 3, 4:
         d0, state0 = pyaudioop.ratecv(datas[w], w, 1, 8000, 16000, None)
         d, state = b"", None
         for i in range(0, len(datas[w]), w):
@@ -176,7 +195,7 @@ def test_ratecv() -> None:
             0, 0x0DA740DA, 0x37777776, -0x262FC962, 0x56740DA6, -0x4A62FC96, -0x1298BF26
         ),
     }
-    for w in 1, 2, 4:
+    for w in 1, 2, 3, 4:
         assert (
             pyaudioop.ratecv(datas[w], w, 1, 8000, 8000, None, 3, 1)[0] == expected[w]
         )
@@ -204,6 +223,21 @@ def test_ratecv() -> None:
             -0x4001,
             -0x0001,
         ),
+        3: packs[3](
+            0,
+            0x091A2B,
+            0x123456,
+            0x2BCDEF,
+            0x456789,
+            0,
+            -0x456789,
+            0x1D4C3B,
+            0x7FFFFF,
+            -0x000001,
+            -0x800000,
+            -0x400001,
+            -0x000001,
+        ),
         4: packs[4](
             0,
             0x091A2B3C,
@@ -220,7 +254,7 @@ def test_ratecv() -> None:
             -0x00000001,
         ),
     }
-    for w in 1, 2, 4:
+    for w in 1, 2, 3, 4:
         assert pyaudioop.ratecv(datas[w], w, 1, 8000, 16000, None)[0] == expected[w]
 
 

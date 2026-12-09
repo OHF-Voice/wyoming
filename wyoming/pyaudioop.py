@@ -1,7 +1,7 @@
 """Partial implementation of the deprecated audioop module.
 
 Only supports:
-  - widths 1, 2, and 4
+  - widths 1, 2, 3, and 4
   - signed samples
   - bias, tomono, tostereo, lin2lin, ratecv
 """
@@ -24,8 +24,8 @@ _ENDIAN_FORMAT_PREFIX: Final = {"big": ">", "little": "<"}
 
 
 def check_size(size: int) -> None:
-    if size not in (1, 2, 4):
-        raise ValueError(f"Size should be 1, 2, 4. Got {size}")
+    if size not in (1, 2, 3, 4):
+        raise ValueError(f"Size should be 1, 2, 3 or 4. Got {size}")
 
 
 def check_parameters(fragment_length: int, size: int) -> None:
@@ -65,6 +65,12 @@ def tomono(
     fragment_length = len(fragment)
     check_parameters(fragment_length, width)
 
+    if width == 3:
+        # struct has no 24-bit format: widen to 32-bit (value << 8), mix, and
+        # narrow again (>> 8). Flooring and clipping commute with the shift.
+        mono_wide = tomono(lin2lin(fragment, 3, 4, sys.byteorder), 4, lfactor, rfactor)
+        return lin2lin(mono_wide, 4, 3, sys.byteorder)
+
     max_val = _MAX_VALS[width]
     min_val = _MIN_VALS[width]
     struct_format = _SIGNED_FORMATS[width]
@@ -85,6 +91,14 @@ def tostereo(
 ) -> BufferType:
     fragment_length = len(fragment)
     check_parameters(fragment_length, width)
+
+    if width == 3:
+        # struct has no 24-bit format: widen to 32-bit (value << 8), scale, and
+        # narrow again (>> 8). Flooring and clipping commute with the shift.
+        stereo_wide = tostereo(
+            lin2lin(fragment, 3, 4, sys.byteorder), 4, lfactor, rfactor
+        )
+        return lin2lin(stereo_wide, 4, 3, sys.byteorder)
 
     max_val = _MAX_VALS[width]
     min_val = _MIN_VALS[width]
@@ -112,6 +126,10 @@ def _get_sample32(fragment: BufferType, width: int, index: int, endian: Endian) 
             << 16
         )
 
+    if width == 3:
+        # struct has no 24-bit format
+        return int.from_bytes(fragment[index : index + 3], endian, signed=True) << 8
+
     if width == 4:
         return struct.unpack_from(_get_struct_format(width, endian), fragment, index)[0]
 
@@ -128,6 +146,9 @@ def _set_sample32(
         struct.pack_into(
             _get_struct_format(width, endian), fragment, index, sample >> 16
         )
+    elif width == 3:
+        # struct has no 24-bit format
+        fragment[index : index + 3] = (sample >> 8).to_bytes(3, endian, signed=True)
     elif width == 4:
         struct.pack_into(_get_struct_format(width, endian), fragment, index, sample)
     else:

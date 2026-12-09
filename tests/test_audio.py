@@ -256,3 +256,21 @@ def test_chunk_converter_8bit_resample_matches_16bit() -> None:
 
     assert chunk_8bit.audio == chunk_16bit.audio
     assert all(abs(sample - 128) <= 10 for sample in chunk_8bit.audio)
+
+
+def test_chunk_converter_24bit() -> None:
+    """24-bit audio converts to 16-bit mono at a lower rate."""
+    # 10 ms of 48 kHz stereo: left = 0x123456, right = 0x0FEDCB
+    frame = (0x123456).to_bytes(3, "little", signed=True) + (0x0FEDCB).to_bytes(
+        3, "little", signed=True
+    )
+    chunk = AudioChunk(rate=48000, width=3, channels=2, audio=frame * 480)
+
+    output_chunk = AudioChunkConverter(rate=16000, width=2, channels=1).convert(chunk)
+
+    assert output_chunk.rate == 16000
+    assert output_chunk.width == 2
+    assert output_chunk.channels == 1
+    # Top 16 bits of each channel (0x1234 and 0x0FED), averaged
+    sample = ((0x1234 + 0x0FED) // 2).to_bytes(2, "little", signed=True)
+    assert output_chunk.audio == sample * 160
