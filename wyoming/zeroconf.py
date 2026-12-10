@@ -25,12 +25,20 @@ class HomeAssistantZeroconf:
         self.port = port
         self.name = name or _get_mac_address()
 
-        if not host:
-            test_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            test_sock.setblocking(False)
-            test_sock.connect((MDNS_TARGET_IP, 1))
-            host = test_sock.getsockname()[0]
-            _LOGGER.debug("Detected IP: %s", host)
+        # 0.0.0.0 listens on every interface, but is not an address to connect to
+        if (not host) or (host == "0.0.0.0"):
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as test_sock:
+                    test_sock.setblocking(False)
+                    test_sock.connect((MDNS_TARGET_IP, 1))
+                    host = test_sock.getsockname()[0]
+                _LOGGER.debug("Detected IP: %s", host)
+            except OSError:
+                if not host:
+                    raise
+
+                # No route to detect it: keep 0.0.0.0 rather than failing to start
+                _LOGGER.warning("Could not detect an IP address to advertise")
 
         assert host
         self.host = host
