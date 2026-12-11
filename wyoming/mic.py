@@ -74,15 +74,21 @@ class MicProcessAsyncClient(AsyncClient, contextlib.AbstractAsyncContextManager)
 
         try:
             audio_bytes = await self._proc.stdout.readexactly(self.bytes_per_chunk)
-            return AudioChunk(
-                rate=self.rate,
-                width=self.width,
-                channels=self.channels,
-                audio=audio_bytes,
-                timestamp=time.monotonic_ns() // 1_000_000,
-            ).event()
-        except asyncio.IncompleteReadError:
-            return None
+        except asyncio.IncompleteReadError as err:
+            # A finite input can end between chunks or even between frames.
+            frame_bytes = self.width * self.channels
+            size = len(err.partial) - (len(err.partial) % frame_bytes)
+            if not size:
+                return None
+            audio_bytes = err.partial[:size]
+
+        return AudioChunk(
+            rate=self.rate,
+            width=self.width,
+            channels=self.channels,
+            audio=audio_bytes,
+            timestamp=time.monotonic_ns() // 1_000_000,
+        ).event()
 
     async def write_event(self, event: Event) -> None:
         """Client is read-only."""
