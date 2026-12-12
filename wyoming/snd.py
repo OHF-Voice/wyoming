@@ -7,7 +7,7 @@ from asyncio.subprocess import Process
 from dataclasses import dataclass
 from typing import List, Optional
 
-from .audio import AudioChunk, AudioChunkConverter
+from .audio import AudioChunk, AudioChunkConverter, AudioStart
 from .client import AsyncClient
 from .event import Event, Eventable
 
@@ -89,6 +89,13 @@ class SndProcessAsyncClient(AsyncClient, contextlib.AbstractAsyncContextManager)
     async def write_event(self, event: Event) -> None:
         assert self._proc is not None
         assert self._proc.stdin is not None
+
+        if AudioStart.is_type(event.type):
+            # Do not interpolate across independent audio streams.
+            self._chunk_converter = AudioChunkConverter(
+                self.rate, self.width, self.channels
+            )
+            return
 
         if not AudioChunk.is_type(event.type):
             return
