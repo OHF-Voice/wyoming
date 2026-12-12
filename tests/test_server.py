@@ -9,6 +9,7 @@ import socket
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
@@ -319,3 +320,24 @@ async def test_handler_done_silences_incomplete_read(
     ]
     assert not unhandled, unhandled
     assert task not in tcp_server._handlers
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("input_bytes", [b"", b'{"type":"ping"}\n'])
+async def test_stdio_disconnect(input_bytes: bytes) -> None:
+    """Release handler resources on EOF and handler-requested disconnect."""
+    reader = asyncio.StreamReader()
+    reader.feed_data(input_bytes)
+    reader.feed_eof()
+    handler = AsyncMock(spec=AsyncEventHandler)
+    handler.handle_event.return_value = False
+    loop = asyncio.get_running_loop()
+    with (
+        patch("wyoming.server.async_get_stdin", return_value=reader),
+        patch.object(loop, "connect_write_pipe", return_value=(Mock(), Mock())),
+        patch("wyoming.server.asyncio.StreamWriter"),
+    ):
+        await AsyncStdioServer().run(lambda *_: handler)
+
+    assert handler.handle_event.await_count == int(bool(input_bytes))
+    handler.disconnect.assert_awaited_once_with()
