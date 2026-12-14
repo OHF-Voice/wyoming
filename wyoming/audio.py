@@ -82,7 +82,8 @@ class AudioChunk(AudioFormat, Eventable):
 
     @property
     def milliseconds(self) -> int:
-        return int(self.seconds * 1_000)
+        # Integer math, so whole milliseconds aren't lost to float rounding
+        return (self.samples * 1_000) // self.rate
 
 
 @dataclass
