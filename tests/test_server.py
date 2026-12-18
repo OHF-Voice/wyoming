@@ -1,6 +1,7 @@
 """Server tests."""
 
 import asyncio
+import contextlib
 import gc
 import logging
 import os
@@ -8,7 +9,7 @@ import signal
 import socket
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -322,6 +323,18 @@ async def test_handler_done_silences_incomplete_read(
     assert task not in tcp_server._handlers
 
 
+@contextlib.contextmanager
+def _patch_stdio(reader: asyncio.StreamReader) -> Iterator[None]:
+    """Serve from an in-memory reader instead of the process stdin/stdout."""
+    loop = asyncio.get_running_loop()
+    with (
+        patch("wyoming.server.async_get_stdin", return_value=reader),
+        patch.object(loop, "connect_write_pipe", return_value=(Mock(), Mock())),
+        patch("wyoming.server.asyncio.StreamWriter"),
+    ):
+        yield
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("input_bytes", [b"", b'{"type":"ping"}\n'])
 async def test_stdio_disconnect(input_bytes: bytes) -> None:
@@ -331,13 +344,47 @@ async def test_stdio_disconnect(input_bytes: bytes) -> None:
     reader.feed_eof()
     handler = AsyncMock(spec=AsyncEventHandler)
     handler.handle_event.return_value = False
-    loop = asyncio.get_running_loop()
-    with (
-        patch("wyoming.server.async_get_stdin", return_value=reader),
-        patch.object(loop, "connect_write_pipe", return_value=(Mock(), Mock())),
-        patch("wyoming.server.asyncio.StreamWriter"),
-    ):
+    with _patch_stdio(reader):
         await AsyncStdioServer().run(lambda *_: handler)
 
-    assert handler.handle_event.await_count == int(bool(input_bytes))
+    expected_events = 1 if input_bytes else 0
+    assert handler.handle_event.await_count == expected_events
+    handler.disconnect.assert_awaited_once_with()
+
+
+@pytest.mark.asyncio
+async def test_stdio_disconnect_on_handler_error() -> None:
+    """Release handler resources when handle_event raises."""
+    reader = asyncio.StreamReader()
+    reader.feed_data(b'{"type":"ping"}\n')
+    reader.feed_eof()
+    handler = AsyncMock(spec=AsyncEventHandler)
+    handler.handle_event.side_effect = RuntimeError("handler failed")
+    with _patch_stdio(reader), pytest.raises(RuntimeError, match="handler failed"):
+        await AsyncStdioServer().run(lambda *_: handler)
+
+    handler.disconnect.assert_awaited_once_with()
+
+
+@pytest.mark.asyncio
+async def test_stdio_disconnect_on_sigterm() -> None:
+    """Release handler resources when SIGTERM stops the stdio server."""
+    reader = asyncio.StreamReader()  # stays open until SIGTERM
+    handler = AsyncMock(spec=AsyncEventHandler)
+    handler_created = asyncio.Event()
+
+    def handler_factory(*_: Any) -> AsyncEventHandler:
+        handler_created.set()
+        return handler
+
+    with _patch_stdio(reader):
+        run_task = asyncio.create_task(AsyncStdioServer().run(handler_factory))
+
+        # The SIGTERM handler is registered right after the handler is created,
+        # before run() first waits on stdin.
+        await handler_created.wait()
+        os.kill(os.getpid(), signal.SIGTERM)
+        await asyncio.wait_for(run_task, timeout=5)
+
+    handler.handle_event.assert_not_awaited()
     handler.disconnect.assert_awaited_once_with()
