@@ -175,6 +175,7 @@ class AsyncStdioServer(AsyncServer):
                     break
         finally:
             self._unregister_stop_signal()
+            await handler.disconnect()
 
     def _handle_stop_signal(self, loop: asyncio.AbstractEventLoop) -> None:
         self._stop_requested = True

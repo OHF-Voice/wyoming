@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `AsyncStdioServer` calls the handler's `disconnect` when it stops, like the TCP and Unix servers
+    - Previously `disconnect` never ran over stdio, so cleanup there was skipped
+    - Runs on end of input, when `handle_event` returns false, on SIGTERM, and when `handle_event` raises
+
 ## 1.12.0
 
 - Add optional `acknowledge` to `handled`
