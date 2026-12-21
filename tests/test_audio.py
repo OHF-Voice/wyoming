@@ -125,6 +125,22 @@ def test_wav_to_chunks_timestamps_do_not_drift() -> None:
     assert events[-1].timestamp == 1000
 
 
+def test_chunk_milliseconds_exact() -> None:
+    """Whole-millisecond chunk durations are not truncated by float rounding."""
+    # 8008 samples at 8000 Hz is exactly 1001 ms, but 8008 / 8000 * 1000 is
+    # 1000.9999999999999 as a float.
+    chunk = AudioChunk(rate=8000, width=2, channels=1, audio=bytes(8008 * 2))
+    assert chunk.milliseconds == 1001
+
+    # 16016 samples at 16000 Hz is exactly 1001 ms
+    chunk = AudioChunk(rate=16000, width=2, channels=1, audio=bytes(16016 * 2))
+    assert chunk.milliseconds == 1001
+
+    # Partial milliseconds are still rounded down
+    chunk = AudioChunk(rate=22050, width=2, channels=1, audio=bytes(1024 * 2))
+    assert chunk.milliseconds == 46
+
+
 def test_chunk_converter_stereo_to_mono_averages() -> None:
     """Stereo to mono averages the channels instead of summing them."""
     left, right = 20000, 10000
