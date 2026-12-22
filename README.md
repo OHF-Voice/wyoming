@@ -49,6 +49,7 @@ a vulnerability.
     * `data` - event data (object, optional)
     * `data_length` - bytes of additional data (int, optional)
     * `payload_length` - bytes of binary payload (int, optional)
+    * `version` - version of the sender's Wyoming library (string, optional)
 2. Additional data (UTF-8, optional)
     * JSON object with additional event-specific data
     * Merged on top of header `data`
@@ -102,6 +103,14 @@ Describe available services.
 
 * `describe` - request for available voice services
 * `info` - response describing available voice services
+    * Each service in the lists below, as well as `satellite`, also has:
+        * `name` - unique name (string, required)
+        * `attribution` (required)
+            * `name` - name of creator (required)
+            * `url` - URL of creator (required)
+        * `installed` - true if currently installed (bool, required)
+        * `description` - human-readable description (string, optional)
+        * `version` - version of the service (string, optional)
     * `asr` - list speech recognition services (optional)
         * `models` - list of available models (required)
             * `name` - unique name (required)
@@ -112,12 +121,12 @@ Describe available services.
             * `installed` - true if currently installed (bool, required)
             * `description` - human-readable description (string, optional)
             * `version` - version of the model (string, optional)
-        * `supports_transcript_streaming` - true if program can stream transcript chunks
-        * `requires_external_vad` - true if ASR program needs external VAD to detect end of voice commands
-        * `prefers_auto_gain_enabled` - true if input audio should have auto gain enabled
-        * `prefers_noise_reduction_enabled` - true if input audio should have noise reduction enabled
+        * `supports_transcript_streaming` - true if program can stream transcript chunks (bool, default is false)
+        * `requires_external_vad` - true if ASR program needs external VAD to detect end of voice commands (bool, default is true)
+        * `prefers_auto_gain_enabled` - true if input audio should have auto gain enabled (bool, default is true)
+        * `prefers_noise_reduction_enabled` - true if input audio should have noise reduction enabled (bool, default is true)
     * `tts` - list text to speech services (optional)
-        * `models` - list of available models
+        * `voices` - list of available voices (required)
             * `name` - unique name (required)
             * `languages` - supported languages by model (list of string, required)
             * `speakers` - list of speakers (optional)
@@ -128,7 +137,7 @@ Describe available services.
             * `installed` - true if currently installed (bool, required)
             * `description` - human-readable description (string, optional)
             * `version` - version of the model (string, optional)
-       * `supports_synthesize_streaming` - true if program can stream text chunks
+        * `supports_synthesize_streaming` - true if program can stream text chunks (bool, default is false)
     * `wake` - list wake word detection services (optional)
         * `models` - list of available models (required)
             * `name` - unique name (required)
@@ -139,6 +148,7 @@ Describe available services.
             * `installed` - true if currently installed (bool, required)
             * `description` - human-readable description (string, optional)
             * `version` - version of the model (string, optional)
+            * `phrase` - wake up phrase used by the model (string, optional)
     * `handle` - list intent handling services (optional)
         * `models` - list of available models (required)
             * `name` - unique name (required)
@@ -149,8 +159,8 @@ Describe available services.
             * `installed` - true if currently installed (bool, required)
             * `description` - human-readable description (string, optional)
             * `version` - version of the model (string, optional)
-        * `supports_handled_streaming` - true if program can stream response chunks
-        * `supports_home_control` - true if program may execute home control actions during handling
+        * `supports_handled_streaming` - true if program can stream response chunks (bool, default is false)
+        * `supports_home_control` - true if program may execute home control actions during handling (bool, default is false)
     * `intent` - list intent recognition services (optional)
         * `models` - list of available models (required)
             * `name` - unique name (required)
@@ -194,7 +204,11 @@ Transcribe audio into text.
     * `language` - language of spoken audio (string, optional)
     * `context` - context from previous interactions (object, optional)
     * `vad_sensitivity` - how quickly end of voice command is detected (string, optional)
+        * Can be "default", "relaxed", "aggressive", or something else
         * Only if ASR program has `requires_external_vad` as `False`
+    * `transcript_names` - unique names that should bias the transcription (list of string, optional)
+        * Take priority over `transcript_terms`
+    * `transcript_terms` - domain-specific terms that should bias the transcription (list of string, optional)
 * `transcript` - response with transcription
     * `text` - text transcription of spoken audio (string, required)
     * `language` - language of transcript (string, optional)
@@ -204,7 +218,7 @@ Streaming:
 
 1. `transcript-start` - starts stream
     * `language` - language of transcript (string, optional)
-    * `context` - context from previous interactions (object, optional)
+    * `context` - context for next interaction (object, optional)
 2. `transcript-chunk`
     * `text` - transcript so far, including text that may still be revised (string, required)
     * Each chunk replaces the previous one instead of being appended to it
@@ -223,6 +237,7 @@ Synthesize audio from text.
         * `speaker` - speaker of voice (string, optional)
     * `text_format` - format of text (string, optional)
         * Can be "text", "ssml", or something else
+    * `context` - context from previous interactions (object, optional)
         
 Streaming:
 
@@ -246,10 +261,14 @@ Detect wake words in an audio stream.
 
 * `detect` - request detection of specific wake word(s)
     * `names` - wake word names to detect (list of string, optional)
+    * `context` - context from previous interactions (object, optional)
 * `detection` - response when detection occurs
     * `name` - name of wake word that was detected (string, optional)
     * `timestamp` - timestamp of audio chunk in milliseconds when detection occurred (int, optional)
+    * `speaker` - name of speaker (string, optional)
+    * `context` - context for next interaction (object, optional)
 * `not-detected` - response when audio stream ends without a detection
+    * `context` - context for next interaction (object, optional)
 
 ### Voice Activity Detection
 
@@ -281,10 +300,11 @@ Recognizes intents from text.
 Multiple intents:
 
 1. `intents-start` - signals one or more intents will follow
-    * `context` - context from previous interactions (object, optional)
+    * `context` - context for next interaction (object, optional)
 2. `intent` - one or more intents sent as normal
     * Older clients will only process the first intent
 3. `intents-stop` - end of intents
+    * `context` - context for next interaction (object, optional)
 
 ### Intent Handling
 
@@ -302,7 +322,7 @@ Handle structured intents or text directly.
 Streaming:
 
 1. `handled-start` - starts stream
-    * `context` - context from previous interactions (object, optional)
+    * `context` - context for next interaction (object, optional)
 2. `handled-chunk`
     * `text` - part of response (string, required)
 3. Original `handled` message must be sent for backwards compatibility
@@ -331,6 +351,8 @@ Pipelines are run on the server, but can be triggered remotely from the server a
 * `run-pipeline` - runs a pipeline on the server or asks the satellite to run it when possible
     * `start_stage` - pipeline stage to start at (string, required)
     * `end_stage` - pipeline stage to end at (string, required)
+        * Stages in order are "wake", "asr", "intent", "handle", and "tts"
+        * `end_stage` cannot come before `start_stage`
     * `wake_word_name` - name of detected wake word that started this pipeline (string, optional)
         * From client only
     * `wake_word_names` - names of wake words to listen for (list of string, optional)
@@ -351,9 +373,6 @@ Pipelines are run on the server, but can be triggered remotely from the server a
     * `start_hours` - hours the timer should run for as spoken by user (int, optional)
     * `start_minutes` - minutes the timer should run for as spoken by user (int, optional)
     * `start_seconds` - seconds the timer should run for as spoken by user (int, optional)
-    * `command` - optional command that the server will execute when the timer is finished
-        * `text` - text of command to execute (string, required)
-        * `language` - language of the command (string, optional)
 * `timer-updated` - timer has been paused/resumed or time has been added/removed
     * `id` - unique id of timer (string, required)
     * `is_active` - true if timer is running, false if paused (bool, required)
@@ -365,6 +384,13 @@ Pipelines are run on the server, but can be triggered remotely from the server a
 
 ### Miscellaneous
 
+* `ping` - request a `pong` response
+    * `text` - text to copy to the response (string, optional)
+* `pong` - response to `ping`
+    * `text` - text copied from the request (string, optional)
+* `error` - an error occurred
+    * `text` - human-readable error message (string, required)
+    * `code` - machine-readable error code (string, optional)
 * `user-event` - user-defined event
     * `name` - name of the user event type (string, required)
     * `data` - data for user event (object, optional)
@@ -439,7 +465,7 @@ Streaming:
 6. &larr; Final audio must be sent
     * `audio-start`, `audio-chunk` (one or more), `audio-stop`
 7. &larr; `synthesize-stopped`
-    * Tells server that final audio has been sent
+    * Tells client that final audio has been sent
 
 ### Wake Word Detection
 
