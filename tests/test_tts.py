@@ -18,6 +18,16 @@ def test_voice_preserves_language_with_name_and_speaker() -> None:
     assert SynthesizeVoice.from_dict(voice.to_dict()) == voice
 
 
+def test_synthesize_null_voice() -> None:
+    event = Event("synthesize", {"text": "hello", "voice": None})
+    assert Synthesize.from_event(event) == Synthesize("hello")
+
+
+def test_synthesize_start_null_voice() -> None:
+    event = Event("synthesize-start", {"voice": None})
+    assert SynthesizeStart.from_event(event) == SynthesizeStart()
+
+
 def test_text_format() -> None:
     assert Synthesize.from_event(
         Event("synthesize", {"text": "test text", "text_format": "ssml"})

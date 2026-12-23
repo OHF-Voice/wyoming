@@ -48,7 +48,10 @@ class SynthesizeVoice:
         return voice
 
     @staticmethod
-    def from_dict(voice: Dict[str, Any]) -> "Optional[SynthesizeVoice]":
+    def from_dict(voice: Optional[Dict[str, Any]]) -> "Optional[SynthesizeVoice]":
+        if voice is None:
+            return None
+
         if any(key in voice for key in ("name", "language", "speaker")):
             return SynthesizeVoice(
                 name=voice.get("name"),
