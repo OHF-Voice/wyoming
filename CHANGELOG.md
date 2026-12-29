@@ -5,6 +5,7 @@
 - `AsyncStdioServer` calls the handler's `disconnect` when it stops, like the TCP and Unix servers
     - Previously `disconnect` never ran over stdio, so cleanup there was skipped
     - Runs on end of input, when `handle_event` returns false, on SIGTERM, and when `handle_event` raises
+- `read_event` and `async_read_event` return `None` when the header is not a JSON object with a string event type
 
 ## 1.12.0
 
