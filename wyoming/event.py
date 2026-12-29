@@ -86,6 +86,11 @@ async def async_read_event(reader: asyncio.StreamReader) -> Optional[Event]:
             return None
 
         event_dict = json.loads(json_line)
+        if not isinstance(event_dict, dict) or not isinstance(
+            event_dict.get(_TYPE), str
+        ):
+            return None
+
         data_length = event_dict.get(_DATA_LENGTH)
         if (data_length is not None) and (data_length > 0):
             # Merge data
@@ -160,6 +165,11 @@ def read_event(reader: Optional[BinaryIO] = None) -> Optional[Event]:
             return None
 
         event_dict = json.loads(json_line)
+        if not isinstance(event_dict, dict) or not isinstance(
+            event_dict.get(_TYPE), str
+        ):
+            return None
+
         data_length = event_dict.get(_DATA_LENGTH)
         if (data_length is not None) and (data_length > 0):
             # Merge data

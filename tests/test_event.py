@@ -320,3 +320,25 @@ async def test_async_read_event_bad_length_type(field: str) -> None:
     reader.feed_eof()
 
     assert (await async_read_event(reader)) is None
+
+
+@pytest.mark.parametrize(
+    "header", [b"{}", b"[]", b"null", b'{"type": 42}', b'{"type": null}']
+)
+def test_read_event_invalid_header(header: bytes) -> None:
+    """Reject headers without a JSON object and string event type."""
+    with io.BytesIO(header + b"\n") as reader:
+        assert read_event(reader) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "header", [b"{}", b"[]", b"null", b'{"type": 42}', b'{"type": null}']
+)
+async def test_async_read_event_invalid_header(header: bytes) -> None:
+    """Reject headers without a JSON object and string event type."""
+    reader = asyncio.StreamReader()
+    reader.feed_data(header + b"\n")
+    reader.feed_eof()
+
+    assert (await async_read_event(reader)) is None
