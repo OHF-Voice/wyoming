@@ -250,10 +250,9 @@ def _average_channels(audio: bytes, width: int, channels: int) -> bytes:
     if sys.byteorder == "big":
         samples.byteswap()
 
-    columns = [samples[c::channels] for c in range(channels)]
-    mono = array.array(
-        typecode, [total // channels for total in map(sum, zip(*columns))]
-    )
+    # Share one iterator so each tuple consumes one interleaved audio frame.
+    frames = zip(*[iter(samples)] * channels)
+    mono = array.array(typecode, [total // channels for total in map(sum, frames)])
     if sys.byteorder == "big":
         mono.byteswap()
 
