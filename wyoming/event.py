@@ -144,7 +144,9 @@ async def async_write_event(event: Event, writer: asyncio.StreamWriter):
 
 async def async_write_events(events: Iterable[Event], writer: asyncio.StreamWriter):
     try:
-        await asyncio.gather(*(async_write_event(event, writer) for event in events))
+        # Let the writer drain before pulling another chunk from a live source.
+        for event in events:
+            await async_write_event(event, writer)
     except KeyboardInterrupt:
         pass
 

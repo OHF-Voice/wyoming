@@ -12,6 +12,7 @@ from wyoming.event import (
     Event,
     async_read_event,
     async_write_event,
+    async_write_events,
     read_event,
     write_event,
 )
@@ -117,6 +118,27 @@ async def test_async_write_event() -> None:
 
         # No more data
         assert reader.read(1) == b""
+
+
+@pytest.mark.asyncio
+async def test_async_write_events_drains_before_requesting_next_chunk() -> None:
+    """A generator can stream audio without buffering the entire recording."""
+    writer = FakeStreamWriter()
+    first = Event(type="audio-chunk", payload=b"first")
+    second = Event(type="audio-chunk", payload=b"second")
+    snapshots = []
+
+    def chunks() -> Iterable[Event]:
+        yield first
+        snapshots.append(writer.getvalue())
+        yield second
+
+    await async_write_events(chunks(), writer)  # type: ignore
+    assert read_event(io.BytesIO(snapshots[0])) == first
+    stream = io.BytesIO(writer.getvalue())
+    assert read_event(stream) == first
+    assert read_event(stream) == second
+    assert not stream.read()
 
 
 def test_write_event_no_payload() -> None:
