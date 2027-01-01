@@ -93,7 +93,11 @@ def main():
                 return {"success": False, "type": "unknown", "result": {}}
 
             if len(results) == 1:
-                return {"success": True, "type": type_name, "result": results[0]}
+                return {
+                    "success": type_name in ("intent", "handled"),
+                    "type": type_name,
+                    "result": results[0],
+                }
 
             return {"success": True, "type": type_name, "result": results}
 
